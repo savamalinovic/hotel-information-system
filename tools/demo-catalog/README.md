@@ -13,7 +13,7 @@ The five JPEG files in `assets/` are original synthetic interior images prepared
 - C301, C302 and C303 use the family living-room photo.
 - C301 also includes the bedroom and kitchen photos.
 
-The backend must have working private object storage before running either base seed. Local demos use the existing MinIO setup; the remote demo uses private Cloudflare R2. Uploads go through the manager-only apartment-picture API. No storage credential is accepted by these helpers.
+Gallery seeding requires working private object storage. Local demos use MinIO by default and support a photo-free run via `-SkipApartmentPhotos`. The remote demo uses private Cloudflare R2. Uploads go through the manager-only apartment-picture API. No storage credential is accepted by these helpers.
 
 The picture API exposes IDs, display order and temporary signed URLs, but no original filename or content hash. To recognize a previously committed upload even after a lost HTTP response, the seed reads only the selected demo apartments' listed images, compares their SHA-256 checksums, and uploads missing source content. It does not enumerate the bucket or persist signed URLs. Existing unrelated pictures and their order remain intact. Duplicate content stops the seed for review rather than deleting data. A second read verifies that uploaded content is present in the authenticated apartment listing and downloadable through fresh signed URLs.
 

@@ -41,6 +41,8 @@ U jednom PowerShell procesu, nakon postavljanja potrebnih varijabli iz prethodne
 .\Start-LocalDemo.ps1
 ```
 
+For the core demo with PostgreSQL only, run `.\Start-LocalDemo.ps1 -SkipAdb -SkipApartmentPhotos`. This skips photo uploads and gallery checksum verification while still seeding and checking the reservation, payment, receipt, and task scenarios. Pass `-SkipApartmentPhotos` to both `Seed-DemoData.ps1` and `Test-LocalDemo.ps1` if running them individually.
+
 To koristi postojeći reset/create, backend launcher i oba API seedera, zatim postavlja Android `adb reverse` za port 8080. Lozinke i tokeni se ne ispisuju. Najvažnije procesne varijable su `POSTGRES_USER`, `POSTGRES_PASSWORD`, `BLUESTARS_JWT_SECRET`, `BLUESTARS_DEMO_PASSWORD` i `BLUESTARS_DEMO_MANAGER_*` vrijednosti iz gornjeg primjera.
 
 Za eksplicitni čisti reset koristite:
@@ -139,7 +141,7 @@ Bez potpune konfiguracije rezultat je `SKIPPED`. Smoke kroz javni API provjerava
 - ADB nije autorizovan: otključajte telefon, potvrdite USB debugging i ponovite komandu.
 - Nedostaje JDK 17: instalirajte/odaberite JDK 17 prije pokretanja backenda.
 - Backend nije spreman: pregledajte putanje do lokalnih logova koje ispiše launcher, pa zaustavite evidentirani proces.
-- Object storage nije konfigurisan: osnovni demo je i dalje upotrebljiv; attachment smoke ostaje `SKIPPED`.
+- Object storage nije konfigurisan: pokrenite osnovni demo sa `-SkipApartmentPhotos`; attachment smoke ostaje `SKIPPED`.
 - MinIO ili `mc` nedostaje: stavite zvanične Windows binarne fajlove u `tools/local-demo/bin/` ili proslijedite njihove eksplicitne putanje. Nema automatskog download-a.
 - Port 9000 ili 9001 je zauzet: pronađite vlasnički PID kroz `Get-NetTCPConnection -LocalPort 9000,9001 -State Listen`; ne gasite široko procese. Zaustavite samo poznati lokalni MinIO ili oslobodite port prije starta.
 - Presigned URL nije dostupan telefonu: provjerite `BLUESTARS_AWS_ENDPOINT=http://127.0.0.1:9000`, path-style `true`, MinIO loopback binding i `adb reverse tcp:9000 tcp:9000`.
@@ -255,4 +257,4 @@ Object-storage safety i lifecycle testovi:
 
 ## Završni katalozi i galerije
 
-Osnovni seed sada zahtijeva konfigurisan lokalni MinIO i dodaje optimizovane fotografije. Zajedničke definicije, bezbjedna migracija starih `Demo ...` naziva bez promjene ID-eva, provjera SHA-256 sadržaja i testovi opisani su u [`tools/demo-catalog/README.md`](../demo-catalog/README.md). C301 dobija tri fotografije. Ponovite seed dvaput radi provjere idempotentnosti; ne pokrećite seedove paralelno.
+Osnovni seed podrazumijevano koristi lokalni MinIO za dodavanje optimizovanih fotografija. Opcija `-SkipApartmentPhotos` omogućava pokretanje bez MinIO-a. Zajedničke definicije, bezbjedna migracija starih `Demo ...` naziva bez promjene ID-eva, provjera SHA-256 sadržaja i testovi opisani su u [`tools/demo-catalog/README.md`](../demo-catalog/README.md). Sa uključenim galerijama C301 dobija tri fotografije. Ponovite seed dvaput radi provjere idempotentnosti; ne pokrećite seedove paralelno.

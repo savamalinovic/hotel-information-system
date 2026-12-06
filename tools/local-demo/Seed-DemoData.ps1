@@ -2,7 +2,8 @@
 param(
     [string]$ApiBaseUrl = 'http://127.0.0.1:8080/api/v1',
     [string]$DemoPassword,
-    [string]$ManagerEmail
+    [string]$ManagerEmail,
+    [switch]$SkipApartmentPhotos
 )
 
 $ErrorActionPreference = 'Stop'
@@ -84,7 +85,7 @@ try {
     }
     foreach ($account in $accounts) { [void](Ensure-DemoUser -Definition $account -Token $token) }
 
-    $sources = Get-DemoSourceMedia
+    if (-not $SkipApartmentPhotos) { $sources = Get-DemoSourceMedia }
     $profile = Invoke-LocalDemoApi -Method GET -ApiBaseUrl $ApiBaseUrl -Path '/hotel-profile' -Token $token
     Assert-DemoHotelProfile $profile
     Assert-DemoCatalogPlan -Token $token
@@ -98,8 +99,12 @@ try {
         $savedApartments += Ensure-DemoApartment -Definition $apartment -Token $token
     }
     foreach ($category in @(Get-DemoCategoryDefinitions)) { [void](Ensure-DemoExpenseCategory -Definition $category -Token $token) }
-    foreach ($apartment in $savedApartments) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $token -UploadMissing }
-    foreach ($apartment in $savedApartments) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $token }
+    if ($SkipApartmentPhotos) {
+        Write-Host 'Apartment photo uploads skipped.'
+    } else {
+        foreach ($apartment in $savedApartments) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $token -UploadMissing }
+        foreach ($apartment in $savedApartments) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $token }
+    }
 
     Ensure-DemoHotelProfile -Token $token
 

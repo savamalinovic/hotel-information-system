@@ -19,6 +19,7 @@ param(
     [switch]$ResetDatabase,
     [switch]$CleanupDatabaseOnFailure,
     [switch]$SkipAdb,
+    [switch]$SkipApartmentPhotos,
     [switch]$ShowDemoPassword,
     [string]$DeviceSerial
 )
@@ -93,7 +94,7 @@ try {
     $apiBaseUrl = "http://127.0.0.1:$ServerPort/api/v1"
     $startArgs = @{ DatabaseName=$DatabaseName; PostgresHost=$PostgresHost; PostgresPort=$PostgresPort; PostgresUser=$PostgresUser; ManagerEmail=$ManagerEmail; ManagerName=$ManagerName; ManagerSurname=$ManagerSurname; ManagerJmbg=$ManagerJmbg; ManagerAddress=$ManagerAddress; ManagerPhone=$ManagerPhone; ServerPort=$ServerPort; ReadinessTimeoutSeconds=$ReadinessTimeoutSeconds }
     Invoke-LocalDemoScript -Name 'Start-DemoBackend.ps1' -Parameters $startArgs; $started = $true
-    Invoke-LocalDemoScript -Name 'Seed-DemoData.ps1' -Parameters @{ ApiBaseUrl=$apiBaseUrl; ManagerEmail=$ManagerEmail }
+    Invoke-LocalDemoScript -Name 'Seed-DemoData.ps1' -Parameters @{ ApiBaseUrl=$apiBaseUrl; ManagerEmail=$ManagerEmail; SkipApartmentPhotos=$SkipApartmentPhotos.IsPresent }
     Invoke-LocalDemoScript -Name 'Seed-DemoScenarios.ps1' -Parameters @{ ApiBaseUrl=$apiBaseUrl; ManagerEmail=$ManagerEmail }
     if (-not $SkipAdb) {
         if ($ServerPort -ne 8080) { throw 'Android demo mode requires ServerPort 8080. Use -SkipAdb for an isolated port.' }
@@ -102,6 +103,7 @@ try {
     }
     $verificationArgs = @{ ApiBaseUrl=$apiBaseUrl; ManagerEmail=$ManagerEmail }
     if ($SkipAdb) { $verificationArgs.SkipAdb = $true }
+    if ($SkipApartmentPhotos) { $verificationArgs.SkipApartmentPhotos = $true }
     if ($DeviceSerial) { $verificationArgs.DeviceSerial = $DeviceSerial }
     Invoke-LocalDemoScript -Name 'Test-LocalDemo.ps1' -Parameters $verificationArgs
     if ($SkipAdb) { $adbSummary = '  ADB reverse: skipped' } else { $adbSummary = '  ADB reverse: active for tcp:8080' }
@@ -112,7 +114,9 @@ try {
     Write-Host $adbSummary
     Write-Host "  Accounts: $ManagerEmail (MANAGER), demo.agent.one@bluestars.local (AGENT), demo.agent.two@bluestars.local (AGENT), demo.worker.cleaning@bluestars.local (OPERATIONAL_WORKER)"
     if ($ShowDemoPassword) { Write-Host "  Demo password: $DemoPassword" }
-    Write-Host "  Verify: .\Test-LocalDemo.ps1 -ApiBaseUrl $apiBaseUrl"
+    $verifyOptions = if ($SkipAdb) { ' -SkipAdb' } else { '' }
+    if ($SkipApartmentPhotos) { $verifyOptions += ' -SkipApartmentPhotos' }
+    Write-Host "  Verify: .\Test-LocalDemo.ps1 -ApiBaseUrl $apiBaseUrl$verifyOptions"
     Write-Host "  Stop: .\Stop-DemoBackend.ps1 -Force -ServerPort $ServerPort"
 } catch {
     $originalMessage = $_.Exception.Message

@@ -4,6 +4,7 @@ param(
     [string]$DemoPassword,
     [string]$ManagerEmail,
     [switch]$SkipAdb,
+    [switch]$SkipApartmentPhotos,
     [string]$DeviceSerial
 )
 
@@ -33,7 +34,11 @@ try {
     Confirm 'demo account count and roles' { Require (@($users).Count -eq 9) "Expected 9 demo accounts, got $(@($users).Count)."; foreach($email in @($ManagerEmail,'demo.agent.one@bluestars.local','demo.agent.two@bluestars.local','demo.worker.cleaning@bluestars.local')) { Require ($null -ne ($users|Where-Object email -ieq $email|Select-Object -First 1)) "Missing $email." } }
     $types=Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/apartment-types' -Token $managerToken; $apartments=Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/apartments' -Token $managerToken; $categories=Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/expense-categories' -Token $managerToken
     Confirm 'final catalog names, definitions and identities' { Assert-DemoCatalogs -Types $types -Apartments $apartments -Categories $categories }
-    Confirm 'private apartment galleries and content checksums' { $sources=Get-DemoSourceMedia; foreach($apartment in @($apartments|Where-Object name -match '^[ABC][123]0[123]$')) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $agentOneToken } }
+    if ($SkipApartmentPhotos) {
+        Write-Host 'SKIPPED: private apartment galleries and content checksums'
+    } else {
+        Confirm 'private apartment galleries and content checksums' { $sources=Get-DemoSourceMedia; foreach($apartment in @($apartments|Where-Object name -match '^[ABC][123]0[123]$')) { Confirm-DemoApartmentPictures -Apartment $apartment -Sources $sources -Token $agentOneToken } }
+    }
     $reservations=Get-LocalDemoPagedContent -ApiBaseUrl $ApiBaseUrl -Path '/reservations' -Token $managerToken
     $scenario=@{}; foreach($code in 'R1','R2','R3','R4','R5','R6','R7','R8') { $matches=@($reservations|Where-Object note -match (Marker $code)); Require ($matches.Count -eq 1) "Expected exactly one $code reservation, got $($matches.Count)."; $scenario[$code]=$matches[0] }
     Confirm 'exactly eight R1-R8 reservations' { Require ($scenario.Count -eq 8) 'Scenario lookup incomplete.' }
