@@ -1,124 +1,96 @@
-# BlueStars ? hotelski informacioni sistem
+# BlueStars · Hotel Information System
 
-BlueStars se razvija kao interni informacioni sistem za jedan hotel. Ciljna platforma objedinjuje rezervacije, goste, naplate, apartmane, operativne zadatke, radnike, poslovne knjige, audit i analitiku za uloge `MANAGER`, `AGENT` i `OPERATIONAL_WORKER`.
+BlueStars is an operations system for a single hotel. Front-desk agents find available apartments, book stays, check in guests, record payments, and check guests out. Check-out automatically queues a cleaning task. An eligible worker can claim it, complete it, and return the apartment to **Ready**.
 
-Repozitorijum je nastao iz ranijeg projekta za elektronsku fiskalnu i kontrolnu administraciju. Postoje?i kod i Git istorija su sa?uvani, a aktuelni razvoj je usmjeren na hotelski informacioni sistem. Integracija fizi?ke fiskalne kase nije dio ciljnog sistema; zamjenjuje je jasno ozna?en demo PDF ra?un.
+- **Reception** — availability and reservations, guest registration and check-in, payment history with corrections and reversals, and check-out.
+- **Operations** — specialty-based task queues, attendance and leave, operating expenses, and apartment damage reports.
+- **Management** — apartment and user administration, leave approvals, read-only guest and income books, audit history, and analytics through the API.
 
-## Struktura
+## Architecture
 
-- `Projektovanje/backend/blueStars` ? Spring Boot 3.5.7, Java 17, Maven i PostgreSQL backend;
-- `Projektovanje/frontend/blueStars-mobile` ? Expo 54, React Native i TypeScript mobilna aplikacija za agente i operativne radnike;
-- `Projektovanje/database` ? napomene o bazi i naslije?eni mock podaci; autoritativne SQL migracije su uz backend u `src/main/resources/db/migration`;
-- `Projektovanje/esir` ? naslije?eni ESIR materijal, van budu?eg funkcionalnog opsega;
-- `Dokumentacija` ? naslije?ena projektna dokumentacija;
+| Layer | Implementation |
+| --- | --- |
+| API | [Java 17 and Spring Boot](Projektovanje/backend/blueStars), with JWT authentication, server-side role checks, and REST endpoints under `/api/v1`. |
+| Database | PostgreSQL 16. [Flyway migrations](Projektovanje/backend/blueStars/src/main/resources/db/migration) initialize and evolve the schema, and Hibernate validates the mappings. |
+| Client | [Expo / React Native and TypeScript](Projektovanje/frontend/blueStars-mobile) for agents and operational workers. The same project has an Expo web target. The manager route is a fallback screen, and this repository has no separate manager web application. |
 
-Menad?erska web aplikacija je planirana kao zasebna aplikacija, ali se ne kreira u A00.
+With the API running on port 8080, open [Swagger UI](http://127.0.0.1:8080/swagger-ui.html) or the [OpenAPI v1 JSON](http://127.0.0.1:8080/v3/api-docs/v1). Sign in through `POST /api/v1/auth/login` and use the returned token with **Authorize** in Swagger.
 
-## Preduslovi
+| Role | Typical actions |
+| --- | --- |
+| `AGENT` | Manage reservations and guests, record payments, check guests out, and create operational tasks. |
+| `OPERATIONAL_WORKER` | Clock in, manage availability, and claim and complete tasks matching assigned specializations. |
+| `MANAGER` | Manage the hotel catalog and users, decide leave requests, and view books, audit history, and analytics through the API. |
 
-- JDK 17 (lokalni bootstrap je provjeren i sa JDK 21 koji kompajlira target 17);
-- Docker Desktop sa Compose v2 (preporu?eno) ili PostgreSQL 16;
-- Node.js i npm kompatibilni sa zaklju?anim Expo dependencyjima;
-- Android Studio/emulator ili fizi?ki ure?aj za native mobile razvoj.
+## Quick start
 
-Stvarne lozinke, tokene, privatne klju?eve i service-account fajlove ne commitovati.
+Use PowerShell on Windows with JDK 17, Docker Compose v2, and a PostgreSQL client (`psql.exe`). The demo launcher also accepts an existing **local** PostgreSQL instance. For the client, use Node.js 20.19.4 or later and npm. Android builds additionally require the Android SDK and an emulator or USB device.
 
-Za podrazumijevani lokalni PostgreSQL iz root direktorijuma:
+From the repository root, start PostgreSQL and set the demo configuration in the same PowerShell session. These database credentials match the default local Compose configuration. If you override them, use matching values in Compose and the launcher.
 
 ```powershell
 docker compose up -d --wait postgres
+
+$env:POSTGRES_USER = 'efikas'
+$env:POSTGRES_PASSWORD = 'efikas_local_only'
+$env:BLUESTARS_JWT_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$env:BLUESTARS_DEMO_PASSWORD = 'BlueStars-local-demo-' + [guid]::NewGuid().ToString('N')
+$env:BLUESTARS_DEMO_MANAGER_EMAIL = 'demo.manager@bluestars.local'
+$env:BLUESTARS_DEMO_MANAGER_NAME = 'Demo'
+$env:BLUESTARS_DEMO_MANAGER_SURNAME = 'Manager'
+$env:BLUESTARS_DEMO_MANAGER_JMBG = '1000000000000'
+$env:BLUESTARS_DEMO_MANAGER_ADDRESS = 'Demo Street 1'
+$env:BLUESTARS_DEMO_MANAGER_PHONE = '+387 65 100 000'
+$env:SERVER_ADDRESS = '127.0.0.1'
+
+# Allow the browser origin if you plan to run the optional Expo web target.
+$env:BLUESTARS_CORS_ALLOWED_ORIGINS = 'http://localhost:8082'
+
+.\tools\local-demo\Start-LocalDemo.ps1 -PostgresHost 127.0.0.1 -SkipAdb -SkipApartmentPhotos -ReadinessTimeoutSeconds 300
 ```
 
-Compose pravi razvojnu bazu `efikas` i testnu bazu `efikas_test`. Backend i testovi zatim automatski primjenjuju verzionisane Flyway migracije.
+The launcher creates or reuses the isolated `bluestars_demo` database, starts the API on port 8080, applies Flyway migrations, and seeds synthetic accounts and scenarios through the authenticated API. Expect `PASS: local demo is ready`. Open Swagger to try the backend immediately. All demo accounts use the value of `BLUESTARS_DEMO_PASSWORD`. Keep the credentials in the local shell and reuse the same demo password when restarting an existing seeded database.
 
-## Backend
+The photo-free demo covers reservations, payments, receipts, and tasks. For apartment galleries and attachment testing, follow the [MinIO setup and demo tooling guide](tools/local-demo/README.md). Stop the demo backend with `.\tools\local-demo\Stop-DemoBackend.ps1 -Force`. Compose keeps database data in its named volume.
 
-Iz direktorijuma `Projektovanje/backend/blueStars`:
+### Open the client
 
-```powershell
-Copy-Item src/main/resources/application.example.properties src/main/resources/application-local.properties
-./mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local
-```
-
-Provjere:
+Run these commands in a second PowerShell session from the repository root.
 
 ```powershell
-./mvnw.cmd compile
-./mvnw.cmd test
-./mvnw.cmd package
-```
-
-Backend compile/package ne zahtijevaju aktivnu bazu. Testovi koriste lokalnu `efikas_test` bazu i zato zahtijevaju pokrenut PostgreSQL; Flyway inicijalizuje praznu bazu, a `ddl-auto=validate` zatim provjerava mapiranje bez mijenjanja ?eme.
-
-## Mobilna aplikacija
-
-Iz direktorijuma `Projektovanje/frontend/blueStars-mobile`:
-
-```powershell
-Copy-Item .env.example .env.local
+Set-Location Projektovanje/frontend/blueStars-mobile
+$env:BLUESTARS_API_PROFILE = 'development'
 npm ci
-npm start
+npm run web -- --port 8082
 ```
 
-Za lokalni API koriste se javne Expo varijable `EXPO_PUBLIC_API_SCHEME`, `EXPO_PUBLIC_API_ADDRESS` i `EXPO_PUBLIC_API_PORT`. One nisu mjesto za tajne. API sloj gradi adresu iz tih vrijednosti; za Android emulator koristi `10.0.2.2`, a za fizi?ki ure?aj LAN IP razvojnog ra?unara.
+For browser testing, open `http://localhost:8082` to match the CORS origin above. The development profile targets `http://127.0.0.1:8080/api/v1`. For an Android development build, supply the Firebase `google-services.json` for your Android app ID as referenced by [app.json](Projektovanje/frontend/blueStars-mobile/app.json), run `adb reverse tcp:8080 tcp:8080` with one authorized device or emulator, and use `npm run android`.
 
-Korisne komande:
+## Demo · From reservation to housekeeping
 
-```powershell
-npm run android
-npm run ios
-npm run web
-npm run lint
-npm run typecheck
-```
+1. Sign in as `demo.agent.one@bluestars.local`. Open **Reservations** and find today's R4 booking for **C301**. Its note starts with `[DEMO:R4:`. It has a guest attached and starts at **Confirmed**.
+2. Open the booking's **Check-in** action, review its guest, and confirm. The booking becomes **Checked in**. The backend adds the guest-book entry.
+3. Under **Payments**, record a payment for the displayed balance. The summary becomes **Paid**. This records a payment in the ledger.
+4. Confirm **Check-out** and review the early departure notice. The booking becomes **Checked out**, C301 becomes **Dirty**, and the backend creates one cleaning task for the booking.
+5. Open **Demo receipt**, generate it, and open the PDF. Issuance creates one income-book entry and locks the payment ledger. Reopening serves the same stored PDF. The document is marked **DEMO – NIJE FISKALNI RAČUN** (“not a fiscal receipt”).
 
-`npm run start:prod` koristi prenosive Expo argumente `--no-dev --minify` i radi bez POSIX-specifi?ne sintakse za varijable okru?enja.
+To demo the cleaning handoff, sign in as `demo.worker.cleaning@bluestars.local`, clock in if needed, and find the cleaning task for C301 in the available queue. Claim it, start it, and complete it to return C301 to **Ready**. R1 (A101) is a seeded example with two recorded payments, an issued PDF, and a cleaning task already in the queue.
 
-## A00 po?etne provjere (2026-08-10)
+To follow the same demo in Swagger, use `GET /api/v1/reservations` to find R4 and its ID. Under `/api/v1/reservations/{reservationId}`, the sequence is `POST /check-in`, `GET /payments/summary`, `POST /payments`, `POST /check-out`, `POST /demo-receipt`, and `GET /demo-receipt/pdf`. Swagger shows the required payload fields for each operation.
 
-Rezultati su evidentirani bez mijenjanja produkcijskog koda radi prikrivanja postoje?ih problema:
+The walkthrough advances R4 and changes the seeded state. For a clean replay, use a fresh demo database as described in the [local demo guide](tools/local-demo/README.md).
 
-- `./mvnw.cmd compile` ? **prolazi**;
-- `./mvnw.cmd package -DskipTests` ? **prolazi** i pravi executable JAR;
-- `./mvnw.cmd test` ? **ne prolazi**: svih 5 postoje?ih `@SpringBootTest` testova zavr?ava context gre?kom jer default/test datasource nije konfigurisan (`url` nedostaje); isti problem je postojao u ranijim Surefire izvje?tajima prije A00;
-- `npm ci` ? **prolazi** iz postoje?eg lock fajla; dependency fajlovi nisu mijenjani;
-- `npm run lint` ? **ne prolazi**: 3 postoje?e `react-hooks/rules-of-hooks` gre?ke u `src/util/ToastConfig.tsx` i 202 upozorenja;
-- `npx tsc --noEmit` ? **ne prolazi**: 8 postoje?ih gre?aka, jedna zbog obaveznog `documentType` polja u `ExpenseBookScreen.tsx` i sedam zbog nepostoje?ih `dateTimeOfArrival`/`dateTimeOfDeparture` polja u `apartmentsListHelper.ts`;
-- mobile nema postoje?u test skriptu ni prona?ene test/spec fajlove.
+## My contribution
 
-Ovi problemi nisu nastali dokumentacionim izmjenama A00. Testno okru?enje pripada A01/A02, a postoje?i mobile lint/typecheck dug treba zasebno rije?iti prije ili u C01.
+I extended the original team project into a hotel operations system. My work includes the reservation and guest check-in flows, the payment ledger and demo receipts, and the checkout-to-housekeeping handoff. I also worked on the mobile client and the repeatable synthetic demo.
 
-## A01 lokalno okru?enje
+- Reservation, guest check-in, and payment implementation [reservation commit](https://github.com/savamalinovic/hotel-information-system/commit/be4d757) · [check-in commit](https://github.com/savamalinovic/hotel-information-system/commit/d3af134) · [payments commit](https://github.com/savamalinovic/hotel-information-system/commit/b10d9c8)
+- Housekeeping handoff, demo receipts, and demo setup [check-out commit](https://github.com/savamalinovic/hotel-information-system/commit/dedb34d) · [receipt commit](https://github.com/savamalinovic/hotel-information-system/commit/a83d251) · [demo catalog commit](https://github.com/savamalinovic/hotel-information-system/commit/735bd40)
 
-A01 dodaje ponovljiv PostgreSQL 16 Compose servis, odvojenu testnu bazu, sigurne backend/mobile primjere konfiguracije i konfigurabilan mobile API URL. Docker CLI nije dostupan na radnoj ma?ini, pa Compose runtime nije potvr?en.
+Original team contributions and design materials are preserved in the Git history and [project documentation](Dokumentacija). See the [development history](Dokumentacija/DEVELOPMENT_HISTORY.md) for context on the inherited schema and early API milestones.
 
-## A02 migracije baze
+## Developer checks
 
-A02 uvodi Flyway i verzionisani V1 baseline naslije?ene ?eme. Prazna baza se migrira automatski, a postoje?a naslije?ena baza mo?e se baselineovati bez ponovnog DDL-a i gubitka podataka. Eksplicitna Hibernate naming strategija uskla?uje JPA sa postoje?im quoted imenima, dok `ddl-auto=validate` ostaje za?titna validacija.
-
-## A03 RBAC osnova
-
-A03 dodaje persisted uloge `MANAGER`, `AGENT` i `OPERATIONAL_WORKER`, zatvara legacy self-registration i pristup uklonjenim fiskalnim/store rutama, te uvodi eksplicitnu deny-by-default serversku matricu. JWT identifikuje korisnika, dok se aktuelna uloga u?itava iz baze pri svakom zahtjevu.
-
-## A04 gre?ke i validacija
-
-A04 uvodi zajedni?ki JSON error envelope, stabilne ma?inske kodove i Bean Validation za autentikacione ulaze. MVC, DB/domain konflikti i Spring Security `401`/`403` odgovori koriste isti ugovor bez izlaganja SQL-a ili infrastrukturnih detalja.
-
-## A05 izvr?ivi API ugovor
-
-A05 uvodi OpenAPI 3 specifikaciju za verzionisani `/api/v1` surface. Kada backend radi, JSON ugovor je na [`/v3/api-docs/v1`](http://localhost:8080/v3/api-docs/v1), a Swagger UI na [`/swagger-ui.html`](http://localhost:8080/swagger-ui.html). Po?etne auth i error DTO sheme su tipizirane i test ?ita stvarno generisani dokument. Zatvorene legacy rute nisu dio specifikacije.
-
-## B01 hotel, korisnici i specijalizacije
-
-B01 dodaje singleton profil jednog hotela, menad?ersko kreiranje i paginirani pregled korisnika, promjenu uloga, soft aktivaciju/deaktivaciju te dodjelu ?est stabilnih radni?kih specijalizacija. Posljednji aktivni menad?er je za?ti?en od deaktivacije/degradacije, a neaktivni nalozi se odbijaju u svim autentikacionim tokovima. Potpuno nova baza podr?ava opt-in jednokratni bootstrap prvog menad?era isklju?ivo kroz environment konfiguraciju. Migracija je `V3__hotel_users_specializations.sql`.
-## Git tok
-
-- `main` je stabilna po?etna verzija;
-- `develop` je integraciona grana;
-- budu?i rad koristi `feature/<task-id>-<naziv>` i pull request prema `develop`;
-- A00 je jedini bootstrap koji se direktno commitira na `develop`.
-
-## Originalni tim
-
-Koristan istorijski kontekst i doprinosi originalnog tima ostaju sa?uvani u Git istoriji i direktorijumu `Dokumentacija`. Originalni remote je zadr?an kao `upstream`.
-
+- Backend directory: `./mvnw.cmd verify`. Integration tests use the separate `efikas_test` database initialized by Compose. See [database notes](Projektovanje/database/README.md).
+- Mobile directory: `npm run typecheck`, `npm run lint`, `npm run locale:check`, and `npm run config:check`.
+- Demo documentation [local tools](tools/local-demo/README.md) · [seed catalogs and synthetic images](tools/demo-catalog/README.md).
